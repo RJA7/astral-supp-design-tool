@@ -1,7 +1,10 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Rectangle, Text } from 'pixi.js';
+import type { FederatedPointerEvent } from 'pixi.js';
 import type { SafeZoneData } from '../../types/LevelData';
 
 export class SafeZoneObject extends Container {
+  onClick: () => void = () => {};
+
   private readonly _g = new Graphics();
   private readonly _lbl: Text;
   private _w = 60;
@@ -10,6 +13,9 @@ export class SafeZoneObject extends Container {
 
   constructor() {
     super();
+    this.eventMode = 'static';
+    this.cursor = 'pointer';
+    this.on('pointerdown', (e: FederatedPointerEvent) => { e.stopPropagation(); this.onClick(); });
     this.addChild(this._g);
     this._lbl = new Text({ text: '', style: { fill: 0x86efac, fontSize: 11, fontFamily: 'monospace', fontWeight: 'bold' } });
     this._lbl.anchor.set(0.5, 0.5);
@@ -24,6 +30,7 @@ export class SafeZoneObject extends Container {
     this._w = d.width;
     this._h = d.height;
     this._lbl.text = d.id;
+    this.hitArea = new Rectangle(-d.width / 2, -d.height / 2, d.width, d.height);
     this._draw();
   }
 

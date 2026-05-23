@@ -1,15 +1,22 @@
-import { Container, Graphics } from 'pixi.js';
+import { Circle, Container, Graphics } from 'pixi.js';
+import type { FederatedPointerEvent } from 'pixi.js';
 import type { ShooterData } from '../../types/LevelData';
 
 const RADIUS = 12;
 const ARROW_LEN = 20;
 
 export class ShooterObject extends Container {
+  onClick: () => void = () => {};
+
   private readonly _g = new Graphics();
   private _sel = false;
 
   constructor() {
     super();
+    this.eventMode = 'static';
+    this.cursor = 'pointer';
+    this.hitArea = new Circle(0, 0, RADIUS + 5);
+    this.on('pointerdown', (e: FederatedPointerEvent) => { e.stopPropagation(); this.onClick(); });
     this.addChild(this._g);
     this._draw();
   }

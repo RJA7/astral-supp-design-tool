@@ -1,15 +1,22 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Circle, Container, Graphics, Sprite } from 'pixi.js';
+import type { FederatedPointerEvent } from 'pixi.js';
 import type { PointData } from '../../types/LevelData';
 
-// Scale applied to the sprite (adjust if source image changes)
 const SPRITE_SCALE = 0.5;
+const HIT_RADIUS = 24;
 
 export class PlayerSpawnObject extends Container {
+  onClick: () => void = () => {};
+
   private readonly _sprite: Sprite;
   private readonly _sel: Graphics = new Graphics();
 
   constructor() {
     super();
+    this.eventMode = 'static';
+    this.cursor = 'pointer';
+    this.hitArea = new Circle(0, 0, HIT_RADIUS);
+    this.on('pointerdown', (e: FederatedPointerEvent) => { e.stopPropagation(); this.onClick(); });
 
     this._sprite = Sprite.from('/images/player_red.png');
     this._sprite.anchor.set(0.5, 0.5);

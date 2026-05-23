@@ -1,7 +1,10 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, Rectangle } from 'pixi.js';
+import type { FederatedPointerEvent } from 'pixi.js';
 import type { WallData } from '../../types/LevelData';
 
 export class WallObject extends Container {
+  onClick: () => void = () => {};
+
   private readonly _g = new Graphics();
   private _w = 60;
   private _h = 60;
@@ -9,6 +12,9 @@ export class WallObject extends Container {
 
   constructor() {
     super();
+    this.eventMode = 'static';
+    this.cursor = 'pointer';
+    this.on('pointerdown', (e: FederatedPointerEvent) => { e.stopPropagation(); this.onClick(); });
     this.addChild(this._g);
   }
 
@@ -18,6 +24,7 @@ export class WallObject extends Container {
     this.angle = d.angle;
     this._w = d.width;
     this._h = d.height;
+    this.hitArea = new Rectangle(-d.width / 2, -d.height / 2, d.width, d.height);
     this._draw();
   }
 

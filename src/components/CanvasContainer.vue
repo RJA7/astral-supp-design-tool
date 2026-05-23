@@ -24,6 +24,11 @@ onMounted(async () => {
   const canvas = containerEl.value.querySelector('canvas') as HTMLCanvasElement | null;
   if (canvas) editorApp.viewport.attachWheelTo(canvas);
 
+  editorApp.levelRenderer.setSelectHandler((type, index) => selStore.select(type, index));
+  editorApp.viewport.setBackgroundClickHandler(() => {
+    if (toolStore.active === 'select') selStore.clear();
+  });
+
   stopLevelWatch = watchEffect(() => {
     editorApp!.levelRenderer.sync(levelStore.data, selStore.type, selStore.index);
   });

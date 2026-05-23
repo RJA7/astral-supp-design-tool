@@ -1,6 +1,7 @@
 import { Application } from 'pixi.js';
 import { EditorViewport } from './EditorViewport';
 import { LevelRenderer } from './LevelRenderer';
+import { BoundsLayer } from './BoundsLayer';
 
 export class EditorApp {
   readonly app: Application;
@@ -32,6 +33,7 @@ export class EditorApp {
     viewport.resize(width, height);
     viewport.resetView();
 
+    viewport.world.addChild(new BoundsLayer());
     const levelRenderer = new LevelRenderer();
     viewport.world.addChild(levelRenderer);
 

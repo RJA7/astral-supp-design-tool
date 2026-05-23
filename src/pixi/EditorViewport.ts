@@ -18,6 +18,7 @@ export class EditorViewport extends Container {
   private _viewHeight = 600;
 
   private _wheelHandler: ((e: WheelEvent) => void) | null = null;
+  private _bgClickHandler: (() => void) | null = null;
 
   constructor() {
     super();
@@ -74,12 +75,20 @@ export class EditorViewport extends Container {
   get panX() { return this._panX; }
   get panY() { return this._panY; }
 
+  setBackgroundClickHandler(fn: () => void) {
+    this._bgClickHandler = fn;
+  }
+
   setSpaceDown(down: boolean) {
     this._spaceDown = down;
   }
 
   resetView() {
-    this._zoom = 1;
+    // Zoom to fit the 1280×720 level bounds with 10% padding
+    this._zoom = Math.min(
+      (this._viewWidth / 1280) * 0.9,
+      (this._viewHeight / 720) * 0.9,
+    );
     this._panX = this._viewWidth / 2;
     this._panY = this._viewHeight / 2;
     this._updateTransform();
@@ -91,6 +100,8 @@ export class EditorViewport extends Container {
       this._panStartX = e.globalX - this._panX;
       this._panStartY = e.globalY - this._panY;
       e.stopPropagation();
+    } else if (e.button === 0) {
+      this._bgClickHandler?.();
     }
   }
 
