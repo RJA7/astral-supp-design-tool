@@ -93,7 +93,8 @@ function onDragMove(e: MouseEvent) {
   const dy = world.y - startWorldY;
 
   if (side === 'move') {
-    levelStore.patchObjectDirect(selType, selIndex, { x: objX + dx, y: objY + dy });
+    const { x, y } = editorApp.transformHandle.snapMove(objX + dx, objY + dy, objW / 2, objH / 2);
+    levelStore.patchObjectDirect(selType, selIndex, { x, y });
     return;
   }
 

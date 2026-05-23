@@ -30,6 +30,10 @@ function gatherSnapPoints(
     if (excludeType === 'safeZone' && excludeIndex === i) return;
     addRect(sz);
   });
+  data.walls.forEach((wall, i) => {
+    if (excludeType === 'wall' && excludeIndex === i) return;
+    addRect(wall);
+  });
   return pts;
 }
 
@@ -151,5 +155,28 @@ export class TransformHandle extends Container {
       if (d < bestDist) { bestDist = d; best = pt.y; }
     }
     return best;
+  }
+
+  // Snap a moving object's center by checking each of its corners against snap points.
+  // hw/hh = half-width/half-height (pass 0 for point objects).
+  snapMove(cx: number, cy: number, hw: number, hh: number): { x: number; y: number } {
+    let snapX = cx, bestXDist = this._snapThreshWld;
+    let snapY = cy, bestYDist = this._snapThreshWld;
+
+    const cornerXs = hw > 0 ? [cx - hw, cx + hw] : [cx];
+    const cornerYs = hh > 0 ? [cy - hh, cy + hh] : [cy];
+
+    for (const pt of this._snapPts) {
+      for (const ox of cornerXs) {
+        const d = Math.abs(pt.x - ox);
+        if (d < bestXDist) { bestXDist = d; snapX = cx + (pt.x - ox); }
+      }
+      for (const oy of cornerYs) {
+        const d = Math.abs(pt.y - oy);
+        if (d < bestYDist) { bestYDist = d; snapY = cy + (pt.y - oy); }
+      }
+    }
+
+    return { x: snapX, y: snapY };
   }
 }
