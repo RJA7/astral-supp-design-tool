@@ -1,8 +1,12 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { dbGet, dbPut, dbDelete } from '../utils/db';
+import { type LevelData, createEmptyLevel } from '../types/LevelData';
 
 const HANDLE_KEY = 'levelsDirectory';
+
+const LEVEL_TS_TEMPLATE = (data: LevelData) =>
+  `import { LevelData } from '../../types/LevelData';\n\nexport default ${JSON.stringify(data, null, 4).replace(/"([a-zA-Z_$][a-zA-Z0-9_$]*)"\s*:/g, '$1:')} satisfies LevelData;\n`;
 
 export type LevelEntry = {
   name: string;
@@ -13,6 +17,7 @@ export const useDirectoryStore = defineStore('directory', () => {
   const directoryHandle = ref<FileSystemDirectoryHandle | null>(null);
   const levels = ref<LevelEntry[]>([]);
   const isLoading = ref(false);
+  const isReady = ref(false);
   const error = ref<string | null>(null);
 
   async function tryRestoreDirectory(): Promise<boolean> {
@@ -24,9 +29,9 @@ export const useDirectoryStore = defineStore('directory', () => {
       if (perm === 'granted') {
         directoryHandle.value = handle;
         await refreshLevels();
+        isReady.value = true;
         return true;
       }
-      // Permission needs to be re-requested by a user gesture — store handle for later
       directoryHandle.value = handle;
       return false;
     } catch {
@@ -40,6 +45,7 @@ export const useDirectoryStore = defineStore('directory', () => {
       const perm = await directoryHandle.value.requestPermission({ mode: 'readwrite' });
       if (perm === 'granted') {
         await refreshLevels();
+        isReady.value = true;
         return true;
       }
       return false;
@@ -54,11 +60,10 @@ export const useDirectoryStore = defineStore('directory', () => {
       directoryHandle.value = handle;
       await dbPut(HANDLE_KEY, handle);
       await refreshLevels();
+      isReady.value = true;
       return true;
     } catch (e: unknown) {
-      if (e instanceof Error && e.name !== 'AbortError') {
-        error.value = e.message;
-      }
+      if (e instanceof Error && e.name !== 'AbortError') error.value = e.message;
       return false;
     }
   }
@@ -69,7 +74,7 @@ export const useDirectoryStore = defineStore('directory', () => {
     const entries: LevelEntry[] = [];
     try {
       for await (const [name, handle] of directoryHandle.value.entries()) {
-        if (handle.kind === 'file' && name.endsWith('.json')) {
+        if (handle.kind === 'file' && name.endsWith('.ts')) {
           entries.push({ name, handle: handle as FileSystemFileHandle });
         }
       }
@@ -82,9 +87,12 @@ export const useDirectoryStore = defineStore('directory', () => {
 
   async function createLevel(name: string): Promise<FileSystemFileHandle | null> {
     if (!directoryHandle.value) return null;
-    const fileName = name.endsWith('.json') ? name : `${name}.json`;
+    const fileName = name.endsWith('.ts') ? name : `${name}.ts`;
     try {
       const fileHandle = await directoryHandle.value.getFileHandle(fileName, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(LEVEL_TS_TEMPLATE(createEmptyLevel()));
+      await writable.close();
       await refreshLevels();
       return fileHandle;
     } catch (e: unknown) {
@@ -96,6 +104,7 @@ export const useDirectoryStore = defineStore('directory', () => {
   async function clearDirectory(): Promise<void> {
     directoryHandle.value = null;
     levels.value = [];
+    isReady.value = false;
     await dbDelete(HANDLE_KEY);
   }
 
@@ -103,6 +112,7 @@ export const useDirectoryStore = defineStore('directory', () => {
     directoryHandle,
     levels,
     isLoading,
+    isReady,
     error,
     tryRestoreDirectory,
     requestPermissionForSavedHandle,

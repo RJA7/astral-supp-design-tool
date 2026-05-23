@@ -10,6 +10,39 @@ type Command = {
 const MAX_UNDO = 100;
 const AUTOSAVE_KEY = 'astral-autosave';
 
+const LEVEL_TS_IMPORT = "import { LevelData } from '../../types/LevelData';";
+
+function extractDefaultExport(source: string): string {
+  const startIdx = source.indexOf('export default');
+  if (startIdx === -1) throw new Error('No export default found');
+  const braceStart = source.indexOf('{', startIdx);
+  if (braceStart === -1) throw new Error('No object literal found');
+
+  let depth = 0;
+  let i = braceStart;
+  for (; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') { depth--; if (depth === 0) break; }
+  }
+  return source.slice(braceStart, i + 1);
+}
+
+function parseLevelTs(source: string): LevelData {
+  const objStr = extractDefaultExport(source);
+  // eslint-disable-next-line no-new-func
+  return new Function(`return (${objStr})`)() as LevelData;
+}
+
+function toTsLiteral(obj: unknown): string {
+  const json = JSON.stringify(obj, null, 4);
+  // Unquote keys that are valid JS identifiers
+  return json.replace(/"([a-zA-Z_$][a-zA-Z0-9_$]*)"\s*:/g, '$1:');
+}
+
+function serializeLevelTs(data: LevelData): string {
+  return `${LEVEL_TS_IMPORT}\n\nexport default ${toTsLiteral(data)} satisfies LevelData;\n`;
+}
+
 export const useLevelStore = defineStore('level', () => {
   const data = ref<LevelData>(createEmptyLevel());
   const filename = ref<string | null>(null);
@@ -56,20 +89,20 @@ export const useLevelStore = defineStore('level', () => {
     loadData(createEmptyLevel(), name, null);
   }
 
-  function exportJSON(): string {
-    return JSON.stringify(data.value, null, 2);
+  function importLevel(source: string, name: string, handle: FileSystemFileHandle | null) {
+    const parsed = parseLevelTs(source);
+    loadData(parsed, name, handle);
   }
 
-  function importJSON(json: string, name: string, handle: FileSystemFileHandle | null) {
-    const parsed = JSON.parse(json) as LevelData;
-    loadData(parsed, name, handle);
+  function exportTs(): string {
+    return serializeLevelTs(data.value);
   }
 
   async function save(): Promise<boolean> {
     if (!fileHandle.value) return false;
     try {
       const writable = await fileHandle.value.createWritable();
-      await writable.write(exportJSON());
+      await writable.write(exportTs());
       await writable.close();
       isDirty.value = false;
       return true;
@@ -89,14 +122,11 @@ export const useLevelStore = defineStore('level', () => {
     data.value.safeZones = [...data.value.safeZones, newZone];
   }
 
-  // Auto-save
   let autosaveTimer: ReturnType<typeof setInterval> | null = null;
 
   function startAutosave() {
     autosaveTimer = setInterval(() => {
-      if (isDirty.value) {
-        localStorage.setItem(AUTOSAVE_KEY, exportJSON());
-      }
+      if (isDirty.value) localStorage.setItem(AUTOSAVE_KEY, exportTs());
     }, 30_000);
   }
 
@@ -115,8 +145,8 @@ export const useLevelStore = defineStore('level', () => {
     redo,
     loadData,
     newLevel,
-    exportJSON,
-    importJSON,
+    importLevel,
+    exportTs,
     save,
     addSafeZone,
     startAutosave,

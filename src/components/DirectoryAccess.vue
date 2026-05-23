@@ -31,20 +31,14 @@
 import { ref, onMounted } from 'vue';
 import { useDirectoryStore } from '../stores/directoryStore';
 
-const emit = defineEmits<{ ready: [] }>();
 const dir = useDirectoryStore();
 const busy = ref(false);
 const needsPermission = ref(false);
 const savedDirName = ref('');
 
 onMounted(async () => {
-  // Check if we already have a directory handle with granted permission
   const granted = await dir.tryRestoreDirectory();
-  if (granted) {
-    emit('ready');
-    return;
-  }
-  // We have a handle but permission was not already granted
+  if (granted) return;
   if (dir.directoryHandle) {
     needsPermission.value = true;
     savedDirName.value = dir.directoryHandle.name;
@@ -55,9 +49,7 @@ async function grantPermission() {
   busy.value = true;
   const ok = await dir.requestPermissionForSavedHandle();
   busy.value = false;
-  if (ok) {
-    emit('ready');
-  } else {
+  if (!ok) {
     needsPermission.value = false;
     dir.directoryHandle = null;
   }
@@ -65,9 +57,8 @@ async function grantPermission() {
 
 async function selectDir() {
   busy.value = true;
-  const ok = await dir.selectDirectory();
+  await dir.selectDirectory();
   busy.value = false;
-  if (ok) emit('ready');
 }
 </script>
 

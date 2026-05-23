@@ -1,13 +1,5 @@
 <template>
   <header class="toolbar">
-    <div class="group">
-      <button class="btn" title="New Level" @click="newLevel">New</button>
-      <button class="btn" title="Open Level" @click="openLevel">Open</button>
-      <button class="btn" :class="{ dirty: levelStore.isDirty }" title="Save (Ctrl+S)" @click="saveLevel">Save</button>
-    </div>
-
-    <div class="sep" />
-
     <div class="group tools">
       <button
         v-for="t in tools"
@@ -36,16 +28,22 @@
     <div class="spacer" />
 
     <span class="filename">{{ levelStore.filename ?? 'untitled' }}{{ levelStore.isDirty ? ' *' : '' }}</span>
+
+    <div class="sep" />
+
+    <button class="btn btn-close" title="Close folder and return to start" @click="closeFolder">✕ Close Folder</button>
   </header>
 </template>
 
 <script setup lang="ts">
 import { useLevelStore } from '../stores/levelStore';
 import { useToolStore, type Tool } from '../stores/toolStore';
+import { useDirectoryStore } from '../stores/directoryStore';
 import ToggleField from './fields/ToggleField.vue';
 
 const levelStore = useLevelStore();
 const toolStore = useToolStore();
+const dirStore = useDirectoryStore();
 
 const tools: { id: Tool; icon: string; label: string }[] = [
   { id: 'select',      icon: '▷', label: 'Select (V)' },
@@ -56,39 +54,9 @@ const tools: { id: Tool; icon: string; label: string }[] = [
   { id: 'playerSpawn', icon: '⊕', label: 'Player Spawn (P)' },
 ];
 
-function newLevel() {
-  if (levelStore.isDirty && !confirm('Discard unsaved changes?')) return;
-  levelStore.newLevel();
-}
-
-async function openLevel() {
-  try {
-    const [handle] = await window.showOpenFilePicker({
-      types: [{ description: 'Level JSON', accept: { 'application/json': ['.json'] } }],
-    });
-    const file = await handle.getFile();
-    const text = await file.text();
-    levelStore.importJSON(text, handle.name, handle);
-  } catch (e: unknown) {
-    if (e instanceof Error && e.name !== 'AbortError') console.error(e);
-  }
-}
-
-async function saveLevel() {
-  if (levelStore.fileHandle) {
-    await levelStore.save();
-  } else {
-    try {
-      const handle = await window.showSaveFilePicker({
-        suggestedName: `${levelStore.filename ?? 'level'}.json`,
-        types: [{ description: 'Level JSON', accept: { 'application/json': ['.json'] } }],
-      });
-      levelStore.fileHandle = handle;
-      await levelStore.save();
-    } catch (e: unknown) {
-      if (e instanceof Error && e.name !== 'AbortError') console.error(e);
-    }
-  }
+async function closeFolder() {
+  if (levelStore.isDirty && !confirm('You have unsaved changes. Close folder anyway?')) return;
+  await dirStore.clearDirectory();
 }
 </script>
 
@@ -127,7 +95,8 @@ async function saveLevel() {
 }
 .btn:hover { background: var(--bg-btn-hover); }
 .btn:disabled { opacity: 0.4; cursor: default; }
-.btn.dirty { color: var(--accent-warn); }
+.btn-close { color: var(--text-dim); }
+.btn-close:hover { color: #f87171; border-color: #f87171; background: #1a0f0f; }
 .tool-btn {
   width: 28px;
   height: 26px;

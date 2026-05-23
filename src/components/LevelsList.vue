@@ -2,11 +2,14 @@
   <div class="panel">
     <div class="panel-header">
       <span>Levels</span>
-      <button class="add-btn" title="New level" @click="handleNewLevel">+</button>
+      <div class="header-actions">
+        <button class="icon-btn" title="Refresh" @click="dir.refreshLevels()">↺</button>
+        <button class="icon-btn" title="New level" @click="handleNewLevel">+</button>
+      </div>
     </div>
     <div class="panel-body">
       <div v-if="dir.isLoading" class="empty">Loading…</div>
-      <div v-else-if="dir.levels.length === 0" class="empty">No .json files found</div>
+      <div v-else-if="dir.levels.length === 0" class="empty">No .ts files found</div>
       <div
         v-for="entry in dir.levels"
         :key="entry.name"
@@ -14,10 +17,6 @@
         :class="{ active: level.filename === entry.name }"
         @click="openLevel(entry)"
       >{{ entry.name }}</div>
-    </div>
-    <div class="footer">
-      <button class="footer-btn" @click="dir.refreshLevels()">↺ Refresh</button>
-      <button class="footer-btn" @click="dir.clearDirectory()">✕ Disconnect</button>
     </div>
   </div>
 </template>
@@ -33,16 +32,17 @@ async function openLevel(entry: LevelEntry) {
   if (level.isDirty && !confirm('Discard unsaved changes?')) return;
   const file = await entry.handle.getFile();
   const text = await file.text();
-  level.importJSON(text, entry.name, entry.handle);
+  level.importLevel(text, entry.name, entry.handle);
 }
 
 async function handleNewLevel() {
-  const name = prompt('Level name:');
+  const name = prompt('Level name (without extension):');
   if (!name) return;
+  if (level.isDirty && !confirm('Discard unsaved changes?')) return;
   const handle = await dir.createLevel(name);
   if (!handle) return;
-  if (level.isDirty && !confirm('Discard unsaved changes?')) return;
-  level.newLevel(name.endsWith('.json') ? name : `${name}.json`);
+  const fileName = name.endsWith('.ts') ? name : `${name}.ts`;
+  level.newLevel(fileName);
   level.fileHandle = handle;
   await level.save();
 }
@@ -70,17 +70,21 @@ async function handleNewLevel() {
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
-.add-btn {
+.header-actions {
+  display: flex;
+  gap: 4px;
+}
+.icon-btn {
   background: none;
   border: 1px solid var(--border);
   border-radius: 3px;
-  color: var(--text);
+  color: var(--text-dim);
   cursor: pointer;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1;
-  padding: 0 5px;
+  padding: 1px 5px;
 }
-.add-btn:hover { background: var(--bg-btn-hover); }
+.icon-btn:hover { background: var(--bg-btn-hover); color: var(--text); }
 .panel-body {
   flex: 1;
   overflow-y: auto;
@@ -103,22 +107,4 @@ async function handleNewLevel() {
   color: var(--text-dim);
   font-style: italic;
 }
-.footer {
-  display: flex;
-  gap: 4px;
-  padding: 4px 6px;
-  border-top: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.footer-btn {
-  flex: 1;
-  padding: 3px 0;
-  font-size: 10px;
-  background: var(--bg-btn);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-.footer-btn:hover { background: var(--bg-btn-hover); color: var(--text); }
 </style>

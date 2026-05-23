@@ -1,12 +1,12 @@
 <template>
-  <DirectoryAccess v-if="!ready" @ready="ready = true" />
+  <DirectoryAccess v-if="!dirStore.isReady" />
   <EditorLayout v-else />
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { useDirectoryStore } from './stores/directoryStore';
 import DirectoryAccess from './components/DirectoryAccess.vue';
 import EditorLayout from './components/EditorLayout.vue';
 
-const ready = ref(false);
+const dirStore = useDirectoryStore();
 </script>
