@@ -1,0 +1,66 @@
+<template>
+  <div ref="containerEl" class="canvas-wrap" />
+</template>
+
+<script setup lang="ts">
+import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { EditorApp } from '../pixi/EditorApp';
+import { useToolStore } from '../stores/toolStore';
+
+const containerEl = ref<HTMLDivElement | null>(null);
+const toolStore = useToolStore();
+
+let editorApp: EditorApp | null = null;
+
+onMounted(async () => {
+  if (!containerEl.value) return;
+  editorApp = await EditorApp.create(containerEl.value);
+
+  const canvas = containerEl.value.querySelector('canvas') as HTMLCanvasElement | null;
+  if (canvas) editorApp.viewport.attachWheelTo(canvas);
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+});
+
+onBeforeUnmount(() => {
+  const canvas = containerEl.value?.querySelector('canvas') as HTMLCanvasElement | null;
+  if (canvas && editorApp) editorApp.viewport.detachWheel(canvas);
+  editorApp?.destroy();
+  window.removeEventListener('keydown', onKeyDown);
+  window.removeEventListener('keyup', onKeyUp);
+});
+
+function onKeyDown(e: KeyboardEvent) {
+  if (e.code === 'Space') {
+    editorApp?.viewport.setSpaceDown(true);
+  }
+  if (e.code === 'Home') {
+    editorApp?.viewport.resetView();
+  }
+  if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey) {
+    toolStore.showGrid = !toolStore.showGrid;
+  }
+}
+
+function onKeyUp(e: KeyboardEvent) {
+  if (e.code === 'Space') {
+    editorApp?.viewport.setSpaceDown(false);
+  }
+}
+</script>
+
+<style scoped>
+.canvas-wrap {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  background: #12121a;
+}
+.canvas-wrap :deep(canvas) {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+</style>

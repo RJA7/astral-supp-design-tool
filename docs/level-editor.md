@@ -175,18 +175,25 @@ level-editor/
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│  [Toolbar]  File  Edit  Tools  View         [Level name] │
+│  [Toolbar]  Tools  Undo/Redo  Grid/Snap     [Level name] │
 ├──────────┬────────────────────────────┬───────────────────┤
 │          │                            │                   │
-│  Object  │      Pixi Canvas           │   Inspector       │
-│  List    │      (viewport)            │   (properties)    │
-│  Panel   │                            │                   │
-│  (left)  │                            │                   │
+│ Hierarchy│      Pixi Canvas           │   Inspector       │
+│  (scene  │      (viewport)            │   (properties)    │
+│  objects)│                            │                   │
 │          │                            │                   │
+├──────────┤                            │                   │
+│  Levels  │                            │                   │
+│  List    │                            │                   │
+│ (files)  │                            │                   │
 ├──────────┴────────────────────────────┴───────────────────┤
-│  [Animation Timeline / Keyframe Editor]                   │
+│  [Animation Timeline / Keyframe Editor — Pixi-based]      │
 └──────────────────────────────────────────────────────────┘
 ```
+
+The left sidebar is split vertically:
+- **Top (Hierarchy):** scene objects grouped by type (Safe Zones, Shooters, Walls, Finish Zone, Player Spawn)
+- **Bottom (Levels List):** `.json` files in the selected directory; click to open, `+` to create new
 
 ### Toolbar
 
@@ -338,11 +345,14 @@ interface ToolState {
 
 ## File I/O
 
+### Directory Access (initial screen)
+On first launch, the user selects a levels directory via `showDirectoryPicker()`. The `FileSystemDirectoryHandle` is persisted in **IndexedDB** so the browser can skip the picker on subsequent visits (re-requesting permission with a single click via `requestPermission()`).
+
 ### Save
-Uses the **File System Access API** (`showSaveFilePicker`). Falls back to a `<a download>` link if the API is unavailable. Output is indented JSON matching `LevelData`.
+Uses the **File System Access API** (`showSaveFilePicker` or the handle from the levels list). Output is indented JSON matching `LevelData`.
 
 ### Load
-`showOpenFilePicker` (or `<input type="file">`). Parsed JSON is validated against required fields before loading. Unknown fields are stripped.
+Opening a level from the levels list uses the stored `FileSystemFileHandle`. The toolbar "Open" button uses `showOpenFilePicker` as a one-off alternative. Parsed JSON is validated against required fields before loading. Unknown fields are stripped.
 
 ### Auto-save
 `localStorage` backup every 30 seconds while editing.
