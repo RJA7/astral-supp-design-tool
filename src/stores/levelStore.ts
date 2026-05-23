@@ -1,10 +1,17 @@
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
 import { type LevelData, type SafeZoneData, createEmptyLevel } from '../types/LevelData';
 
 type Command = {
   undo: () => void;
   redo: () => void;
+};
+
+type SavedState = {
+  data: LevelData;
+  isDirty: boolean;
+  undoStack: Command[];
+  redoStack: Command[];
 };
 
 const MAX_UNDO = 100;
@@ -52,6 +59,43 @@ export const useLevelStore = defineStore('level', () => {
   const undoStack = ref<Command[]>([]);
   const redoStack = ref<Command[]>([]);
 
+  const pendingChanges = new Map<string, SavedState>();
+  const pendingFilenames = ref<Set<string>>(new Set());
+
+  // Track all direct mutations from Inspector (which bypass pushCommand)
+  let suppressDirtyWatch = false;
+  watch(data, () => {
+    if (!suppressDirtyWatch) isDirty.value = true;
+  }, { deep: true });
+
+  function updatePendingFilenames() {
+    const dirty = new Set<string>();
+    for (const [name, state] of pendingChanges) {
+      if (state.isDirty) dirty.add(name);
+    }
+    pendingFilenames.value = dirty;
+  }
+
+  function stashCurrent() {
+    if (!filename.value) return;
+    pendingChanges.set(filename.value, {
+      data: JSON.parse(JSON.stringify(data.value)) as LevelData,
+      isDirty: isDirty.value,
+      undoStack: [...undoStack.value],
+      redoStack: [...redoStack.value],
+    });
+    updatePendingFilenames();
+  }
+
+  function clearPending(name: string) {
+    pendingChanges.delete(name);
+    updatePendingFilenames();
+  }
+
+  function getPendingData(name: string): LevelData | null {
+    return pendingChanges.get(name)?.data ?? null;
+  }
+
   const canUndo = computed(() => undoStack.value.length > 0);
   const canRedo = computed(() => redoStack.value.length > 0);
 
@@ -77,21 +121,37 @@ export const useLevelStore = defineStore('level', () => {
   }
 
   function loadData(levelData: LevelData, name: string, handle: FileSystemFileHandle | null) {
+    suppressDirtyWatch = true;
     data.value = levelData;
     filename.value = name;
     fileHandle.value = handle;
     isDirty.value = false;
     undoStack.value = [];
     redoStack.value = [];
+    nextTick(() => { suppressDirtyWatch = false; });
   }
 
   function newLevel(name = 'new_level') {
+    stashCurrent();
     loadData(createEmptyLevel(), name, null);
   }
 
   function importLevel(source: string, name: string, handle: FileSystemFileHandle | null) {
-    const parsed = parseLevelTs(source);
-    loadData(parsed, name, handle);
+    if (name === filename.value) return;
+    stashCurrent();
+    const stashed = pendingChanges.get(name);
+    if (stashed) {
+      suppressDirtyWatch = true;
+      data.value = stashed.data;
+      filename.value = name;
+      fileHandle.value = handle;
+      isDirty.value = stashed.isDirty;
+      undoStack.value = stashed.undoStack;
+      redoStack.value = stashed.redoStack;
+      nextTick(() => { suppressDirtyWatch = false; });
+    } else {
+      loadData(parseLevelTs(source), name, handle);
+    }
   }
 
   function exportTs(): string {
@@ -105,6 +165,7 @@ export const useLevelStore = defineStore('level', () => {
       await writable.write(exportTs());
       await writable.close();
       isDirty.value = false;
+      if (filename.value) clearPending(filename.value);
       return true;
     } catch {
       return false;
@@ -141,6 +202,8 @@ export const useLevelStore = defineStore('level', () => {
     isDirty,
     canUndo,
     canRedo,
+    pendingFilenames,
+    getPendingData,
     undo,
     redo,
     loadData,
