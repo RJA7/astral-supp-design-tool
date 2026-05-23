@@ -3,14 +3,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, onMounted, onBeforeUnmount, watchEffect } from 'vue';
 import { EditorApp } from '../pixi/EditorApp';
 import { useToolStore } from '../stores/toolStore';
+import { useLevelStore } from '../stores/levelStore';
+import { useSelectionStore } from '../stores/selectionStore';
 
 const containerEl = ref<HTMLDivElement | null>(null);
 const toolStore = useToolStore();
+const levelStore = useLevelStore();
+const selStore = useSelectionStore();
 
 let editorApp: EditorApp | null = null;
+let stopLevelWatch: (() => void) | null = null;
 
 onMounted(async () => {
   if (!containerEl.value) return;
@@ -19,11 +24,16 @@ onMounted(async () => {
   const canvas = containerEl.value.querySelector('canvas') as HTMLCanvasElement | null;
   if (canvas) editorApp.viewport.attachWheelTo(canvas);
 
+  stopLevelWatch = watchEffect(() => {
+    editorApp!.levelRenderer.sync(levelStore.data, selStore.type, selStore.index);
+  });
+
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
 });
 
 onBeforeUnmount(() => {
+  stopLevelWatch?.();
   const canvas = containerEl.value?.querySelector('canvas') as HTMLCanvasElement | null;
   if (canvas && editorApp) editorApp.viewport.detachWheel(canvas);
   editorApp?.destroy();

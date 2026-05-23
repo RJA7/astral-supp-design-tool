@@ -1,13 +1,16 @@
 import { Application } from 'pixi.js';
 import { EditorViewport } from './EditorViewport';
+import { LevelRenderer } from './LevelRenderer';
 
 export class EditorApp {
   readonly app: Application;
   readonly viewport: EditorViewport;
+  readonly levelRenderer: LevelRenderer;
 
-  private constructor(app: Application, viewport: EditorViewport) {
+  private constructor(app: Application, viewport: EditorViewport, levelRenderer: LevelRenderer) {
     this.app = app;
     this.viewport = viewport;
+    this.levelRenderer = levelRenderer;
   }
 
   static async create(container: HTMLElement): Promise<EditorApp> {
@@ -29,12 +32,14 @@ export class EditorApp {
     viewport.resize(width, height);
     viewport.resetView();
 
-    // Keep viewport sized to canvas
+    const levelRenderer = new LevelRenderer();
+    viewport.world.addChild(levelRenderer);
+
     app.renderer.on('resize', (w: number, h: number) => {
       viewport.resize(w, h);
     });
 
-    return new EditorApp(app, viewport);
+    return new EditorApp(app, viewport, levelRenderer);
   }
 
   destroy() {
