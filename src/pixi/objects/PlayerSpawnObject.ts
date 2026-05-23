@@ -34,9 +34,11 @@ export class PlayerSpawnObject extends Container {
 
   setSelected(v: boolean) {
     this._sel.clear();
+    // Always-visible indicator so player position is never ambiguous on canvas
+    this._sel.circle(0, 0, 27).stroke({ color: 0x7dd3fc, width: 1, alpha: 0.35 });
     if (v) {
       this._sel.circle(0, 0, 24).stroke({ color: 0xffffff, width: 2 });
-      this._sel.circle(0, 0, 28).stroke({ color: 0x7dd3fc, width: 1, alpha: 0.8 });
+      this._sel.circle(0, 0, 31).stroke({ color: 0x7dd3fc, width: 1.5, alpha: 0.9 });
     }
   }
 }

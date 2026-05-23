@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia';
 import { ref, computed, watch, nextTick } from 'vue';
-import { type LevelData, type SafeZoneData, createEmptyLevel } from '../types/LevelData';
+import { type LevelData, type SafeZoneData, type ShooterData, type WallData, createEmptyLevel } from '../types/LevelData';
+import type { SelectionType } from './selectionStore';
+
+type PatchData = Partial<{ x: number; y: number; width: number; height: number }>;
 
 type Command = {
   undo: () => void;
@@ -183,6 +186,87 @@ export const useLevelStore = defineStore('level', () => {
     data.value.safeZones = [...data.value.safeZones, newZone];
   }
 
+  function addShooter(shooter: ShooterData) {
+    const prev = [...data.value.shooters];
+    const next = [...prev, shooter];
+    pushCommand({
+      redo: () => { data.value.shooters = next; },
+      undo: () => { data.value.shooters = prev; },
+    });
+    data.value.shooters = next;
+  }
+
+  function addWall(wall: WallData) {
+    const prev = [...data.value.walls];
+    const next = [...prev, wall];
+    pushCommand({
+      redo: () => { data.value.walls = next; },
+      undo: () => { data.value.walls = prev; },
+    });
+    data.value.walls = next;
+  }
+
+  function removeSafeZone(index: number) {
+    const prev = [...data.value.safeZones];
+    const next = prev.filter((_, i) => i !== index);
+    pushCommand({
+      redo: () => { data.value.safeZones = next; },
+      undo: () => { data.value.safeZones = prev; },
+    });
+    data.value.safeZones = next;
+  }
+
+  function removeShooter(index: number) {
+    const prev = [...data.value.shooters];
+    const next = prev.filter((_, i) => i !== index);
+    pushCommand({
+      redo: () => { data.value.shooters = next; },
+      undo: () => { data.value.shooters = prev; },
+    });
+    data.value.shooters = next;
+  }
+
+  function removeWall(index: number) {
+    const prev = [...data.value.walls];
+    const next = prev.filter((_, i) => i !== index);
+    pushCommand({
+      redo: () => { data.value.walls = next; },
+      undo: () => { data.value.walls = prev; },
+    });
+    data.value.walls = next;
+  }
+
+  function patchObjectDirect(type: SelectionType, index: number | null, patch: PatchData): void {
+    switch (type) {
+      case 'safeZone':
+        if (index !== null) Object.assign(data.value.safeZones[index], patch);
+        break;
+      case 'finishZone':
+        Object.assign(data.value.finishZone, patch);
+        break;
+      case 'playerSpawn':
+        if (patch.x !== undefined) data.value.playerPosition.x = patch.x;
+        if (patch.y !== undefined) data.value.playerPosition.y = patch.y;
+        break;
+      case 'shooter':
+        if (index !== null) {
+          if (patch.x !== undefined) data.value.shooters[index].x = patch.x;
+          if (patch.y !== undefined) data.value.shooters[index].y = patch.y;
+        }
+        break;
+      case 'wall':
+        if (index !== null) Object.assign(data.value.walls[index], patch);
+        break;
+    }
+  }
+
+  function pushObjectPatch(type: SelectionType, index: number | null, before: PatchData, after: PatchData): void {
+    pushCommand({
+      undo: () => patchObjectDirect(type, index, before),
+      redo: () => patchObjectDirect(type, index, after),
+    });
+  }
+
   let autosaveTimer: ReturnType<typeof setInterval> | null = null;
 
   function startAutosave() {
@@ -212,7 +296,14 @@ export const useLevelStore = defineStore('level', () => {
     exportTs,
     save,
     addSafeZone,
+    addShooter,
+    addWall,
+    removeSafeZone,
+    removeShooter,
+    removeWall,
     startAutosave,
     stopAutosave,
+    patchObjectDirect,
+    pushObjectPatch,
   };
 });

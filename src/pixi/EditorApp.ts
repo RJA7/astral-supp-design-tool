@@ -2,16 +2,24 @@ import { Application } from 'pixi.js';
 import { EditorViewport } from './EditorViewport';
 import { LevelRenderer } from './LevelRenderer';
 import { BoundsLayer } from './BoundsLayer';
+import { TransformHandle } from './interaction/TransformHandle';
 
 export class EditorApp {
   readonly app: Application;
   readonly viewport: EditorViewport;
   readonly levelRenderer: LevelRenderer;
+  readonly transformHandle: TransformHandle;
 
-  private constructor(app: Application, viewport: EditorViewport, levelRenderer: LevelRenderer) {
+  private constructor(
+    app: Application,
+    viewport: EditorViewport,
+    levelRenderer: LevelRenderer,
+    transformHandle: TransformHandle,
+  ) {
     this.app = app;
     this.viewport = viewport;
     this.levelRenderer = levelRenderer;
+    this.transformHandle = transformHandle;
   }
 
   static async create(container: HTMLElement): Promise<EditorApp> {
@@ -36,12 +44,14 @@ export class EditorApp {
     viewport.world.addChild(new BoundsLayer());
     const levelRenderer = new LevelRenderer();
     viewport.world.addChild(levelRenderer);
+    const transformHandle = new TransformHandle();
+    viewport.world.addChild(transformHandle);
 
     app.renderer.on('resize', (w: number, h: number) => {
       viewport.resize(w, h);
     });
 
-    return new EditorApp(app, viewport, levelRenderer);
+    return new EditorApp(app, viewport, levelRenderer, transformHandle);
   }
 
   destroy() {

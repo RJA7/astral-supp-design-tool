@@ -8,6 +8,8 @@ import { EditorApp } from '../pixi/EditorApp';
 import { useToolStore } from '../stores/toolStore';
 import { useLevelStore } from '../stores/levelStore';
 import { useSelectionStore } from '../stores/selectionStore';
+import type { HandleSide } from '../pixi/interaction/TransformHandle';
+import type { SelectionType } from '../stores/selectionStore';
 
 const containerEl = ref<HTMLDivElement | null>(null);
 const toolStore = useToolStore();
@@ -16,6 +18,144 @@ const selStore = useSelectionStore();
 
 let editorApp: EditorApp | null = null;
 let stopLevelWatch: (() => void) | null = null;
+let spaceDown = false;
+
+interface DragState {
+  side: HandleSide;
+  startWorldX: number;
+  startWorldY: number;
+  selType: SelectionType;
+  selIndex: number | null;
+  objX: number;
+  objY: number;
+  objW: number;
+  objH: number;
+}
+
+let dragState: DragState | null = null;
+
+function syncTransformHandle() {
+  if (!editorApp) return;
+  editorApp.transformHandle.sync(
+    selStore.type,
+    selStore.index,
+    levelStore.data,
+    editorApp.viewport.zoom,
+  );
+}
+
+function getObjSnapshot(type: SelectionType, idx: number | null) {
+  switch (type) {
+    case 'safeZone': { const sz = levelStore.data.safeZones[idx!]; return { x: sz.x, y: sz.y, w: sz.width, h: sz.height }; }
+    case 'finishZone': { const fz = levelStore.data.finishZone; return { x: fz.x, y: fz.y, w: fz.width, h: fz.height }; }
+    case 'playerSpawn': { const p = levelStore.data.playerPosition; return { x: p.x, y: p.y, w: 0, h: 0 }; }
+    case 'shooter': { const s = levelStore.data.shooters[idx!]; return { x: s.x, y: s.y, w: 0, h: 0 }; }
+    case 'wall': { const wall = levelStore.data.walls[idx!]; return { x: wall.x, y: wall.y, w: wall.width, h: wall.height }; }
+    default: return { x: 0, y: 0, w: 0, h: 0 };
+  }
+}
+
+function onHandleDown(side: HandleSide, screenX: number, screenY: number) {
+  if (spaceDown || !editorApp) return;
+  const type = selStore.type;
+  const idx = selStore.index;
+  if (type === null) return;
+
+  const world = editorApp.viewport.screenToWorld(screenX, screenY);
+  const snap = getObjSnapshot(type, idx);
+
+  dragState = {
+    side,
+    startWorldX: world.x,
+    startWorldY: world.y,
+    selType: type,
+    selIndex: idx,
+    objX: snap.x,
+    objY: snap.y,
+    objW: snap.w,
+    objH: snap.h,
+  };
+
+  window.addEventListener('mousemove', onDragMove);
+  window.addEventListener('mouseup', onDragEnd);
+}
+
+function onDragMove(e: MouseEvent) {
+  if (!dragState || !editorApp) return;
+
+  const canvas = containerEl.value?.querySelector('canvas') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const world = editorApp.viewport.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+
+  const { side, startWorldX, startWorldY, selType, selIndex, objX, objY, objW, objH } = dragState;
+  const dx = world.x - startWorldX;
+  const dy = world.y - startWorldY;
+
+  if (side === 'move') {
+    levelStore.patchObjectDirect(selType, selIndex, { x: objX + dx, y: objY + dy });
+    return;
+  }
+
+  const leftEdge   = objX - objW / 2;
+  const rightEdge  = objX + objW / 2;
+  const topEdge    = objY + objH / 2;
+  const bottomEdge = objY - objH / 2;
+
+  let newX = objX, newY = objY, newW = objW, newH = objH;
+
+  switch (side) {
+    case 'right': {
+      const snapped = editorApp.transformHandle.snapX(rightEdge + dx);
+      newW = Math.max(10, snapped - leftEdge);
+      newX = leftEdge + newW / 2;
+      break;
+    }
+    case 'left': {
+      const snapped = editorApp.transformHandle.snapX(leftEdge + dx);
+      newW = Math.max(10, rightEdge - snapped);
+      newX = snapped + newW / 2;
+      break;
+    }
+    case 'top': {
+      const snapped = editorApp.transformHandle.snapY(topEdge + dy);
+      newH = Math.max(10, snapped - bottomEdge);
+      newY = bottomEdge + newH / 2;
+      break;
+    }
+    case 'bottom': {
+      const snapped = editorApp.transformHandle.snapY(bottomEdge + dy);
+      newH = Math.max(10, topEdge - snapped);
+      newY = snapped + newH / 2;
+      break;
+    }
+  }
+
+  levelStore.patchObjectDirect(selType, selIndex, { x: newX, y: newY, width: newW, height: newH });
+}
+
+function onDragEnd() {
+  if (!dragState) return;
+
+  const { selType, selIndex, objX, objY, objW, objH } = dragState;
+  const snap = getObjSnapshot(selType, selIndex);
+
+  const before: Record<string, number> = { x: objX, y: objY };
+  const after: Record<string, number> = { x: snap.x, y: snap.y };
+  if (objW > 0 || objH > 0) {
+    before.width = objW; before.height = objH;
+    after.width = snap.w; after.height = snap.h;
+  }
+
+  if (before.x !== after.x || before.y !== after.y ||
+      before.width !== after.width || before.height !== after.height) {
+    levelStore.pushObjectPatch(selType, selIndex, before, after);
+  }
+
+  dragState = null;
+  window.removeEventListener('mousemove', onDragMove);
+  window.removeEventListener('mouseup', onDragEnd);
+}
 
 onMounted(async () => {
   if (!containerEl.value) return;
@@ -29,8 +169,16 @@ onMounted(async () => {
     if (toolStore.active === 'select') selStore.clear();
   });
 
+  editorApp.transformHandle.onHandleDown = onHandleDown;
+
+  editorApp.viewport.onTransformChange = syncTransformHandle;
+
   stopLevelWatch = watchEffect(() => {
-    editorApp!.levelRenderer.sync(levelStore.data, selStore.type, selStore.index);
+    const data = levelStore.data;
+    const type = selStore.type;
+    const idx = selStore.index;
+    editorApp!.levelRenderer.sync(data, type, idx);
+    editorApp!.transformHandle.sync(type, idx, data, editorApp!.viewport.zoom);
   });
 
   window.addEventListener('keydown', onKeyDown);
@@ -39,6 +187,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   stopLevelWatch?.();
+  window.removeEventListener('mousemove', onDragMove);
+  window.removeEventListener('mouseup', onDragEnd);
   const canvas = containerEl.value?.querySelector('canvas') as HTMLCanvasElement | null;
   if (canvas && editorApp) editorApp.viewport.detachWheel(canvas);
   editorApp?.destroy();
@@ -48,6 +198,7 @@ onBeforeUnmount(() => {
 
 function onKeyDown(e: KeyboardEvent) {
   if (e.code === 'Space') {
+    spaceDown = true;
     editorApp?.viewport.setSpaceDown(true);
   }
   if (e.code === 'Home') {
@@ -60,6 +211,7 @@ function onKeyDown(e: KeyboardEvent) {
 
 function onKeyUp(e: KeyboardEvent) {
   if (e.code === 'Space') {
+    spaceDown = false;
     editorApp?.viewport.setSpaceDown(false);
   }
 }

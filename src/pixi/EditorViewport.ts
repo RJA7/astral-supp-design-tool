@@ -20,6 +20,8 @@ export class EditorViewport extends Container {
   private _wheelHandler: ((e: WheelEvent) => void) | null = null;
   private _bgClickHandler: (() => void) | null = null;
 
+  onTransformChange: (() => void) | null = null;
+
   constructor() {
     super();
 
@@ -121,6 +123,7 @@ export class EditorViewport extends Container {
     this.world.x = this._panX;
     this.world.y = this._panY;
     this.grid.draw(this._panX, this._panY, this._zoom);
+    this.onTransformChange?.();
   }
 
   worldToScreen(wx: number, wy: number): { x: number; y: number } {
