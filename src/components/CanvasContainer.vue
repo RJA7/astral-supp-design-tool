@@ -1,5 +1,11 @@
 <template>
-  <div ref="containerEl" class="canvas-wrap" />
+  <div ref="containerEl" class="canvas-wrap">
+    <div v-if="!levelStore.filename" class="empty-state">
+      <div class="empty-icon">📂</div>
+      <p class="empty-title">No level open</p>
+      <p class="empty-hint">Select a level from the <strong>Levels</strong> panel<br>or press <kbd>+</kbd> to create a new one</p>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -178,8 +184,14 @@ onMounted(async () => {
     const data = levelStore.data;
     const type = selStore.type;
     const idx = selStore.index;
-    editorApp!.levelRenderer.sync(data, type, idx);
-    editorApp!.transformHandle.sync(type, idx, data, editorApp!.viewport.zoom);
+    const hasLevel = !!levelStore.filename;
+    editorApp!.levelRenderer.visible = hasLevel;
+    if (hasLevel) {
+      editorApp!.levelRenderer.sync(data, type, idx);
+      editorApp!.transformHandle.sync(type, idx, data, editorApp!.viewport.zoom);
+    } else {
+      editorApp!.transformHandle.sync(null, null, data, editorApp!.viewport.zoom);
+    }
   });
 
   window.addEventListener('keydown', onKeyDown);
@@ -197,6 +209,19 @@ onBeforeUnmount(() => {
   window.removeEventListener('keyup', onKeyUp);
 });
 
+function deleteSelected() {
+  const type = selStore.type;
+  const idx = selStore.index;
+  if (!type) return;
+  switch (type) {
+    case 'safeZone': if (idx !== null) levelStore.removeSafeZone(idx); break;
+    case 'shooter':  if (idx !== null) levelStore.removeShooter(idx); break;
+    case 'wall':     if (idx !== null) levelStore.removeWall(idx); break;
+    default: return;
+  }
+  selStore.clear();
+}
+
 function onKeyDown(e: KeyboardEvent) {
   if (e.code === 'Space') {
     spaceDown = true;
@@ -208,6 +233,18 @@ function onKeyDown(e: KeyboardEvent) {
   if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey) {
     toolStore.showGrid = !toolStore.showGrid;
   }
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
+    e.preventDefault();
+    levelStore.save();
+  }
+  if ((e.code === 'Delete' || e.code === 'Backspace') && !isEditingText()) {
+    deleteSelected();
+  }
+}
+
+function isEditingText(): boolean {
+  const tag = (document.activeElement as HTMLElement)?.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA';
 }
 
 function onKeyUp(e: KeyboardEvent) {
@@ -230,5 +267,49 @@ function onKeyUp(e: KeyboardEvent) {
   display: block;
   width: 100% !important;
   height: 100% !important;
+}
+.empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+  user-select: none;
+  z-index: 10;
+}
+.empty-icon {
+  font-size: 48px;
+  line-height: 1;
+  opacity: 0.8;
+}
+.empty-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #dde3f5;
+}
+.empty-hint {
+  margin: 0;
+  font-size: 13px;
+  color: #aab2cc;
+  text-align: center;
+  line-height: 1.7;
+}
+.empty-hint strong {
+  color: #dde3f5;
+  font-weight: 600;
+}
+.empty-hint kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid #5a5a7a;
+  border-radius: 3px;
+  font-size: 11px;
+  font-family: inherit;
+  background: #2e2e48;
+  color: #dde3f5;
 }
 </style>

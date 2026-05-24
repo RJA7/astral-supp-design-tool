@@ -187,7 +187,6 @@ function addWall() {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-dim);
-  opacity: 0.7;
 }
 .add-btn {
   flex-shrink: 0;
@@ -204,7 +203,6 @@ function addWall() {
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.6;
 }
 .add-btn:hover {
   opacity: 1;
