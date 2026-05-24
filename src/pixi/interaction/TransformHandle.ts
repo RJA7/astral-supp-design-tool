@@ -10,29 +10,32 @@ const SNAP_PX = 12;
 export type ResizeSide = 'left' | 'right' | 'top' | 'bottom';
 export type HandleSide = 'move' | ResizeSide;
 
+function addRotatedCorners(
+  pts: { x: number; y: number }[],
+  z: { x: number; y: number; width: number; height: number; angle: number },
+) {
+  const hw = z.width / 2, hh = z.height / 2;
+  const r = z.angle * Math.PI / 180;
+  const c = Math.cos(r), s = Math.sin(r);
+  for (const [lx, ly] of [[hw, hh], [-hw, hh], [hw, -hh], [-hw, -hh]] as [number, number][]) {
+    pts.push({ x: z.x + lx * c - ly * s, y: z.y + lx * s + ly * c });
+  }
+}
+
 function gatherSnapPoints(
   data: LevelData,
   excludeType: SelectionType,
   excludeIndex: number | null,
 ): { x: number; y: number }[] {
   const pts: { x: number; y: number }[] = [];
-  function addRect(z: { x: number; y: number; width: number; height: number }) {
-    const hw = z.width / 2, hh = z.height / 2;
-    pts.push(
-      { x: z.x - hw, y: z.y - hh },
-      { x: z.x + hw, y: z.y - hh },
-      { x: z.x - hw, y: z.y + hh },
-      { x: z.x + hw, y: z.y + hh },
-    );
-  }
-  if (excludeType !== 'finishZone') addRect(data.finishZone);
+  if (excludeType !== 'finishZone') addRotatedCorners(pts, data.finishZone);
   data.safeZones.forEach((sz, i) => {
     if (excludeType === 'safeZone' && excludeIndex === i) return;
-    addRect(sz);
+    addRotatedCorners(pts, sz);
   });
   data.walls.forEach((wall, i) => {
     if (excludeType === 'wall' && excludeIndex === i) return;
-    addRect(wall);
+    addRotatedCorners(pts, wall);
   });
   return pts;
 }
@@ -79,16 +82,16 @@ export class TransformHandle extends Container {
   sync(selType: SelectionType, selIndex: number | null, data: LevelData, zoom: number): void {
     if (selType === null) { this.visible = false; return; }
 
-    let cx = 0, cy = 0, w = 0, h = 0;
+    let cx = 0, cy = 0, w = 0, h = 0, angle = 0;
     switch (selType) {
       case 'safeZone': {
         const sz = data.safeZones[selIndex!];
         if (!sz) { this.visible = false; return; }
-        cx = sz.x; cy = sz.y; w = sz.width; h = sz.height; break;
+        cx = sz.x; cy = sz.y; w = sz.width; h = sz.height; angle = sz.angle; break;
       }
       case 'finishZone':
         cx = data.finishZone.x; cy = data.finishZone.y;
-        w = data.finishZone.width; h = data.finishZone.height; break;
+        w = data.finishZone.width; h = data.finishZone.height; angle = data.finishZone.angle; break;
       case 'playerSpawn':
         cx = data.playerPosition.x; cy = data.playerPosition.y; break;
       case 'shooter': {
@@ -99,14 +102,17 @@ export class TransformHandle extends Container {
       case 'wall': {
         const wall = data.walls[selIndex!];
         if (!wall) { this.visible = false; return; }
-        cx = wall.x; cy = wall.y; break;
+        cx = wall.x; cy = wall.y; w = wall.width; h = wall.height; angle = wall.angle; break;
       }
     }
 
-    const showResize = selType === 'safeZone' || selType === 'finishZone';
+    const showResize = selType === 'safeZone' || selType === 'finishZone' || selType === 'wall';
     this._snapPts = gatherSnapPoints(data, selType, selIndex);
     this._snapThreshWld = SNAP_PX / zoom;
     this.visible = true;
+
+    const r = angle * Math.PI / 180;
+    const cos = Math.cos(r), sin = Math.sin(r);
 
     const mR = MOVE_R_PX / zoom;
     const eSz = EDGE_SZ_PX / zoom;
@@ -119,18 +125,25 @@ export class TransformHandle extends Container {
     this._moveG.circle(0, 0, mR).stroke({ color: 0x0ea5e9, width: lw });
     this._moveG.hitArea = new Circle(0, 0, mR);
 
+    // Local offsets for each edge (in object's local coordinate system)
+    const edgeOffsets: Record<ResizeSide, [number, number]> = {
+      right:  [w / 2,  0],
+      left:   [-w / 2, 0],
+      top:    [0,  h / 2],
+      bottom: [0, -h / 2],
+    };
+
     for (const side of ['left', 'right', 'top', 'bottom'] as ResizeSide[]) {
       const g = this._edgeGs[side];
       g.visible = showResize;
       if (!showResize) { g.clear(); continue; }
 
-      let ex = cx, ey = cy;
-      if (side === 'left')   ex = cx - w / 2;
-      if (side === 'right')  ex = cx + w / 2;
-      if (side === 'top')    ey = cy + h / 2;
-      if (side === 'bottom') ey = cy - h / 2;
+      const [lx, ly] = edgeOffsets[side];
+      const ex = cx + lx * cos - ly * sin;
+      const ey = cy + lx * sin + ly * cos;
 
       g.x = ex; g.y = ey;
+      g.angle = angle;
       g.clear();
       g.rect(-eSz, -eSz, eSz * 2, eSz * 2).fill({ color: 0xffffff });
       g.rect(-eSz, -eSz, eSz * 2, eSz * 2).stroke({ color: 0x0ea5e9, width: lw });
@@ -157,23 +170,43 @@ export class TransformHandle extends Container {
     return best;
   }
 
-  // Snap a moving object's center by checking each of its corners against snap points.
-  // hw/hh = half-width/half-height (pass 0 for point objects).
-  snapMove(cx: number, cy: number, hw: number, hh: number): { x: number; y: number } {
+  // Project each snap point onto a local axis and snap `val` to the nearest projection.
+  // origin (ox, oy): object center in world space.
+  // axis (ax, ay): unit vector of the local axis (cos,sin for X; -sin,cos for Y).
+  // val: current edge position in local axis coordinates.
+  snapAlongAxis(ox: number, oy: number, ax: number, ay: number, val: number): number {
+    let best = val, bestDist = this._snapThreshWld;
+    for (const pt of this._snapPts) {
+      const proj = (pt.x - ox) * ax + (pt.y - oy) * ay;
+      const d = Math.abs(proj - val);
+      if (d < bestDist) { bestDist = d; best = proj; }
+    }
+    return best;
+  }
+
+  // Snap a moving object's center by checking each of its rotated corners against snap points.
+  // hw/hh = half-width/half-height (pass 0 for point objects). angle in degrees.
+  snapMove(cx: number, cy: number, hw: number, hh: number, angle = 0): { x: number; y: number } {
     let snapX = cx, bestXDist = this._snapThreshWld;
     let snapY = cy, bestYDist = this._snapThreshWld;
 
-    const cornerXs = hw > 0 ? [cx - hw, cx + hw] : [cx];
-    const cornerYs = hh > 0 ? [cy - hh, cy + hh] : [cy];
+    const r = angle * Math.PI / 180;
+    const cos = Math.cos(r), sin = Math.sin(r);
+
+    const corners: [number, number][] = (hw > 0 || hh > 0)
+      ? [[hw, hh], [-hw, hh], [hw, -hh], [-hw, -hh]]
+      : [[0, 0]];
 
     for (const pt of this._snapPts) {
-      for (const ox of cornerXs) {
-        const d = Math.abs(pt.x - ox);
-        if (d < bestXDist) { bestXDist = d; snapX = cx + (pt.x - ox); }
-      }
-      for (const oy of cornerYs) {
-        const d = Math.abs(pt.y - oy);
-        if (d < bestYDist) { bestYDist = d; snapY = cy + (pt.y - oy); }
+      for (const [lx, ly] of corners) {
+        // Rotated corner in world space
+        const ox = cx + lx * cos - ly * sin;
+        const oy = cy + lx * sin + ly * cos;
+
+        const dx = Math.abs(pt.x - ox);
+        if (dx < bestXDist) { bestXDist = dx; snapX = cx + (pt.x - ox); }
+        const dy = Math.abs(pt.y - oy);
+        if (dy < bestYDist) { bestYDist = dy; snapY = cy + (pt.y - oy); }
       }
     }
 

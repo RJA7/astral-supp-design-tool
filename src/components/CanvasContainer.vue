@@ -36,6 +36,7 @@ interface DragState {
   objY: number;
   objW: number;
   objH: number;
+  objAngle: number;
 }
 
 let dragState: DragState | null = null;
@@ -52,12 +53,12 @@ function syncTransformHandle() {
 
 function getObjSnapshot(type: SelectionType, idx: number | null) {
   switch (type) {
-    case 'safeZone': { const sz = levelStore.data.safeZones[idx!]; return { x: sz.x, y: sz.y, w: sz.width, h: sz.height }; }
-    case 'finishZone': { const fz = levelStore.data.finishZone; return { x: fz.x, y: fz.y, w: fz.width, h: fz.height }; }
-    case 'playerSpawn': { const p = levelStore.data.playerPosition; return { x: p.x, y: p.y, w: 0, h: 0 }; }
-    case 'shooter': { const s = levelStore.data.shooters[idx!]; return { x: s.x, y: s.y, w: 0, h: 0 }; }
-    case 'wall': { const wall = levelStore.data.walls[idx!]; return { x: wall.x, y: wall.y, w: wall.width, h: wall.height }; }
-    default: return { x: 0, y: 0, w: 0, h: 0 };
+    case 'safeZone': { const sz = levelStore.data.safeZones[idx!]; return { x: sz.x, y: sz.y, w: sz.width, h: sz.height, angle: sz.angle }; }
+    case 'finishZone': { const fz = levelStore.data.finishZone; return { x: fz.x, y: fz.y, w: fz.width, h: fz.height, angle: fz.angle }; }
+    case 'playerSpawn': { const p = levelStore.data.playerPosition; return { x: p.x, y: p.y, w: 0, h: 0, angle: 0 }; }
+    case 'shooter': { const s = levelStore.data.shooters[idx!]; return { x: s.x, y: s.y, w: 0, h: 0, angle: s.angle }; }
+    case 'wall': { const wall = levelStore.data.walls[idx!]; return { x: wall.x, y: wall.y, w: wall.width, h: wall.height, angle: wall.angle }; }
+    default: return { x: 0, y: 0, w: 0, h: 0, angle: 0 };
   }
 }
 
@@ -80,6 +81,7 @@ function onHandleDown(side: HandleSide, screenX: number, screenY: number) {
     objY: snap.y,
     objW: snap.w,
     objH: snap.h,
+    objAngle: snap.angle,
   };
 
   window.addEventListener('mousemove', onDragMove);
@@ -94,46 +96,59 @@ function onDragMove(e: MouseEvent) {
   const rect = canvas.getBoundingClientRect();
   const world = editorApp.viewport.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
 
-  const { side, startWorldX, startWorldY, selType, selIndex, objX, objY, objW, objH } = dragState;
+  const { side, startWorldX, startWorldY, selType, selIndex, objX, objY, objW, objH, objAngle } = dragState;
   const dx = world.x - startWorldX;
   const dy = world.y - startWorldY;
 
   if (side === 'move') {
-    const { x, y } = editorApp.transformHandle.snapMove(objX + dx, objY + dy, objW / 2, objH / 2);
+    const { x, y } = editorApp.transformHandle.snapMove(objX + dx, objY + dy, objW / 2, objH / 2, objAngle);
     levelStore.patchObjectDirect(selType, selIndex, { x, y });
     return;
   }
 
-  const leftEdge   = objX - objW / 2;
-  const rightEdge  = objX + objW / 2;
-  const topEdge    = objY + objH / 2;
-  const bottomEdge = objY - objH / 2;
+  // Project world drag delta onto the object's local axes
+  const r = objAngle * Math.PI / 180;
+  const cos = Math.cos(r), sin = Math.sin(r);
+  const localDx = dx * cos + dy * sin;   // movement along local X axis
+  const localDy = -dx * sin + dy * cos;  // movement along local Y axis
 
   let newX = objX, newY = objY, newW = objW, newH = objH;
 
   switch (side) {
     case 'right': {
-      const snapped = editorApp.transformHandle.snapX(rightEdge + dx);
-      newW = Math.max(10, snapped - leftEdge);
-      newX = leftEdge + newW / 2;
+      const rawLX = objW / 2 + localDx;
+      const snappedLX = editorApp.transformHandle.snapAlongAxis(objX, objY, cos, sin, rawLX);
+      newW = Math.max(10, snappedLX + objW / 2);
+      const cLX = (snappedLX - objW / 2) / 2;
+      newX = objX + cLX * cos;
+      newY = objY + cLX * sin;
       break;
     }
     case 'left': {
-      const snapped = editorApp.transformHandle.snapX(leftEdge + dx);
-      newW = Math.max(10, rightEdge - snapped);
-      newX = snapped + newW / 2;
+      const rawLX = -objW / 2 + localDx;
+      const snappedLX = editorApp.transformHandle.snapAlongAxis(objX, objY, cos, sin, rawLX);
+      newW = Math.max(10, objW / 2 - snappedLX);
+      const cLX = (objW / 2 + snappedLX) / 2;
+      newX = objX + cLX * cos;
+      newY = objY + cLX * sin;
       break;
     }
     case 'top': {
-      const snapped = editorApp.transformHandle.snapY(topEdge + dy);
-      newH = Math.max(10, snapped - bottomEdge);
-      newY = bottomEdge + newH / 2;
+      const rawLY = objH / 2 + localDy;
+      const snappedLY = editorApp.transformHandle.snapAlongAxis(objX, objY, -sin, cos, rawLY);
+      newH = Math.max(10, snappedLY + objH / 2);
+      const cLY = (snappedLY - objH / 2) / 2;
+      newX = objX - cLY * sin;
+      newY = objY + cLY * cos;
       break;
     }
     case 'bottom': {
-      const snapped = editorApp.transformHandle.snapY(bottomEdge + dy);
-      newH = Math.max(10, topEdge - snapped);
-      newY = snapped + newH / 2;
+      const rawLY = -objH / 2 + localDy;
+      const snappedLY = editorApp.transformHandle.snapAlongAxis(objX, objY, -sin, cos, rawLY);
+      newH = Math.max(10, objH / 2 - snappedLY);
+      const cLY = (objH / 2 + snappedLY) / 2;
+      newX = objX - cLY * sin;
+      newY = objY + cLY * cos;
       break;
     }
   }
