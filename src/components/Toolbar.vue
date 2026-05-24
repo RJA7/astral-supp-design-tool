@@ -20,9 +20,20 @@
 
     <div class="sep" />
 
-    <div class="group">
-      <ToggleField label="Grid" :model-value="toolStore.showGrid" @update:model-value="toolStore.showGrid = $event" />
-      <ToggleField label="Snap" :model-value="toolStore.snapToGrid" @update:model-value="toolStore.snapToGrid = $event" />
+    <div class="group snap-group">
+      <span class="snap-label">Snap</span>
+      <button
+        class="snap-btn"
+        :class="{ active: toolStore.snapToGrid }"
+        title="Snap to grid"
+        @click="toolStore.snapToGrid = !toolStore.snapToGrid"
+      >Grid</button>
+      <button
+        class="snap-btn"
+        :class="{ active: toolStore.snapToZones }"
+        title="Snap to other zones"
+        @click="toolStore.snapToZones = !toolStore.snapToZones"
+      >Zones</button>
     </div>
 
     <div class="spacer" />
@@ -39,7 +50,6 @@
 import { useLevelStore } from '../stores/levelStore';
 import { useToolStore, type Tool } from '../stores/toolStore';
 import { useDirectoryStore } from '../stores/directoryStore';
-import ToggleField from './fields/ToggleField.vue';
 
 const levelStore = useLevelStore();
 const toolStore = useToolStore();
@@ -112,6 +122,30 @@ async function closeFolder() {
 }
 .tool-btn:hover { background: var(--bg-btn-hover); }
 .tool-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.snap-group {
+  gap: 3px;
+}
+.snap-label {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-right: 2px;
+}
+.snap-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+  background: var(--bg-btn);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.snap-btn:hover { background: var(--bg-btn-hover); color: var(--text); }
+.snap-btn.active {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;

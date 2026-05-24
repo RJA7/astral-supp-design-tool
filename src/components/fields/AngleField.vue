@@ -1,51 +1,10 @@
 <template>
-  <label class="field">
-    <span class="label">{{ label }}</span>
-    <input
-      type="number"
-      class="input"
-      :value="modelValue"
-      step="1"
-      @change="emit('update:modelValue', Number(($event.target as HTMLInputElement).value))"
-    />
-    <span class="unit">°</span>
-  </label>
+  <NumberField :label="label" :model-value="modelValue" :snap="snap ?? 1" :step="snap ?? 1" unit="°" @update:model-value="emit('update:modelValue', $event)" />
 </template>
 
 <script setup lang="ts">
-defineProps<{ label: string; modelValue: number }>();
+import NumberField from './NumberField.vue';
+
+defineProps<{ label: string; modelValue: number; snap?: number }>();
 const emit = defineEmits<{ 'update:modelValue': [value: number] }>();
 </script>
-
-<style scoped>
-.field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-}
-.label {
-  font-size: 11px;
-  color: var(--text-dim);
-  min-width: 56px;
-  text-align: right;
-}
-.input {
-  flex: 1;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  color: var(--text);
-  font-size: 12px;
-  padding: 3px 6px;
-  min-width: 0;
-}
-.input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-.unit {
-  font-size: 11px;
-  color: var(--text-dim);
-}
-</style>

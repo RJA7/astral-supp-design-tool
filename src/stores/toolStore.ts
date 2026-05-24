@@ -6,6 +6,7 @@ export type Tool = 'select' | 'safeZone' | 'shooter' | 'wall' | 'finishZone' | '
 export const useToolStore = defineStore('tool', () => {
   const active = ref<Tool>('select');
   const snapToGrid = ref(false);
+  const snapToZones = ref(true);
   const gridSize = ref(10);
   const showGrid = ref(true);
   const showBulletPreview = ref(true);
@@ -14,5 +15,5 @@ export const useToolStore = defineStore('tool', () => {
     active.value = tool;
   }
 
-  return { active, snapToGrid, gridSize, showGrid, showBulletPreview, setTool };
+  return { active, snapToGrid, snapToZones, gridSize, showGrid, showBulletPreview, setTool };
 });

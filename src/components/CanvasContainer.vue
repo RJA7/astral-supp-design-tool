@@ -101,7 +101,22 @@ function onDragMove(e: MouseEvent) {
   const dy = world.y - startWorldY;
 
   if (side === 'move') {
-    const { x, y } = editorApp.transformHandle.snapMove(objX + dx, objY + dy, objW / 2, objH / 2, objAngle);
+    const rawX = objX + dx;
+    const rawY = objY + dy;
+    let x = rawX, y = rawY;
+
+    if (toolStore.snapToZones) {
+      const snapped = editorApp.transformHandle.snapMove(rawX, rawY, objW / 2, objH / 2, objAngle);
+      x = snapped.x;
+      y = snapped.y;
+    }
+
+    if (toolStore.snapToGrid) {
+      const g = toolStore.gridSize;
+      if (Math.abs(x - rawX) < 0.001) x = Math.round(rawX / g) * g;
+      if (Math.abs(y - rawY) < 0.001) y = Math.round(rawY / g) * g;
+    }
+
     levelStore.patchObjectDirect(selType, selIndex, { x, y });
     return;
   }
@@ -117,36 +132,44 @@ function onDragMove(e: MouseEvent) {
   switch (side) {
     case 'right': {
       const rawLX = objW / 2 + localDx;
-      const snappedLX = editorApp.transformHandle.snapAlongAxis(objX, objY, cos, sin, rawLX);
-      newW = Math.max(10, snappedLX + objW / 2);
-      const cLX = (snappedLX - objW / 2) / 2;
+      const edgeLX = toolStore.snapToZones
+        ? editorApp.transformHandle.snapAlongAxis(objX, objY, cos, sin, rawLX)
+        : rawLX;
+      newW = Math.max(10, edgeLX + objW / 2);
+      const cLX = (edgeLX - objW / 2) / 2;
       newX = objX + cLX * cos;
       newY = objY + cLX * sin;
       break;
     }
     case 'left': {
       const rawLX = -objW / 2 + localDx;
-      const snappedLX = editorApp.transformHandle.snapAlongAxis(objX, objY, cos, sin, rawLX);
-      newW = Math.max(10, objW / 2 - snappedLX);
-      const cLX = (objW / 2 + snappedLX) / 2;
+      const edgeLX = toolStore.snapToZones
+        ? editorApp.transformHandle.snapAlongAxis(objX, objY, cos, sin, rawLX)
+        : rawLX;
+      newW = Math.max(10, objW / 2 - edgeLX);
+      const cLX = (objW / 2 + edgeLX) / 2;
       newX = objX + cLX * cos;
       newY = objY + cLX * sin;
       break;
     }
     case 'top': {
       const rawLY = objH / 2 + localDy;
-      const snappedLY = editorApp.transformHandle.snapAlongAxis(objX, objY, -sin, cos, rawLY);
-      newH = Math.max(10, snappedLY + objH / 2);
-      const cLY = (snappedLY - objH / 2) / 2;
+      const edgeLY = toolStore.snapToZones
+        ? editorApp.transformHandle.snapAlongAxis(objX, objY, -sin, cos, rawLY)
+        : rawLY;
+      newH = Math.max(10, edgeLY + objH / 2);
+      const cLY = (edgeLY - objH / 2) / 2;
       newX = objX - cLY * sin;
       newY = objY + cLY * cos;
       break;
     }
     case 'bottom': {
       const rawLY = -objH / 2 + localDy;
-      const snappedLY = editorApp.transformHandle.snapAlongAxis(objX, objY, -sin, cos, rawLY);
-      newH = Math.max(10, objH / 2 - snappedLY);
-      const cLY = (objH / 2 + snappedLY) / 2;
+      const edgeLY = toolStore.snapToZones
+        ? editorApp.transformHandle.snapAlongAxis(objX, objY, -sin, cos, rawLY)
+        : rawLY;
+      newH = Math.max(10, objH / 2 - edgeLY);
+      const cLY = (objH / 2 + edgeLY) / 2;
       newX = objX - cLY * sin;
       newY = objY + cLY * cos;
       break;
