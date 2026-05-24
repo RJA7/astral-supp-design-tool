@@ -22,50 +22,59 @@
 
       <!-- Safe Zones -->
       <div class="group">
-        <div class="group-header">
+        <div class="group-header" @click="toggle('safeZone')">
+          <span class="chevron" :class="{ open: expanded.safeZone }">›</span>
           <span>Safe Zones ({{ level.data.safeZones.length }})</span>
           <button class="add-btn" title="Add Safe Zone" @click.stop="addSafeZone">+</button>
         </div>
-        <div
-          v-for="(sz, i) in level.data.safeZones"
-          :key="sz.id"
-          class="item"
-          :class="{ selected: sel.type === 'safeZone' && sel.index === i }"
-          @click="sel.select('safeZone', i)"
-          @contextmenu.prevent.stop="openMenu($event, 'safeZone', i)"
-        >□ SafeZone {{ i }}</div>
+        <template v-if="expanded.safeZone">
+          <div
+            v-for="(sz, i) in level.data.safeZones"
+            :key="sz.id"
+            class="item"
+            :class="{ selected: sel.type === 'safeZone' && sel.index === i }"
+            @click="sel.select('safeZone', i)"
+            @contextmenu.prevent.stop="openMenu($event, 'safeZone', i)"
+          >□ SafeZone {{ i }}</div>
+        </template>
       </div>
 
       <!-- Shooters -->
       <div class="group">
-        <div class="group-header">
+        <div class="group-header" @click="toggle('shooter')">
+          <span class="chevron" :class="{ open: expanded.shooter }">›</span>
           <span>Shooters ({{ level.data.shooters.length }})</span>
           <button class="add-btn" title="Add Shooter" @click.stop="addShooter">+</button>
         </div>
-        <div
-          v-for="(_, i) in level.data.shooters"
-          :key="i"
-          class="item"
-          :class="{ selected: sel.type === 'shooter' && sel.index === i }"
-          @click="sel.select('shooter', i)"
-          @contextmenu.prevent.stop="openMenu($event, 'shooter', i)"
-        >◎ Shooter {{ i }}</div>
+        <template v-if="expanded.shooter">
+          <div
+            v-for="(_, i) in level.data.shooters"
+            :key="i"
+            class="item"
+            :class="{ selected: sel.type === 'shooter' && sel.index === i }"
+            @click="sel.select('shooter', i)"
+            @contextmenu.prevent.stop="openMenu($event, 'shooter', i)"
+          >◎ Shooter {{ i }}</div>
+        </template>
       </div>
 
       <!-- Walls -->
       <div class="group">
-        <div class="group-header">
+        <div class="group-header" @click="toggle('wall')">
+          <span class="chevron" :class="{ open: expanded.wall }">›</span>
           <span>Walls ({{ level.data.walls.length }})</span>
           <button class="add-btn" title="Add Wall" @click.stop="addWall">+</button>
         </div>
-        <div
-          v-for="(_, i) in level.data.walls"
-          :key="i"
-          class="item"
-          :class="{ selected: sel.type === 'wall' && sel.index === i }"
-          @click="sel.select('wall', i)"
-          @contextmenu.prevent.stop="openMenu($event, 'wall', i)"
-        >▬ Wall {{ i }}</div>
+        <template v-if="expanded.wall">
+          <div
+            v-for="(_, i) in level.data.walls"
+            :key="i"
+            class="item"
+            :class="{ selected: sel.type === 'wall' && sel.index === i }"
+            @click="sel.select('wall', i)"
+            @contextmenu.prevent.stop="openMenu($event, 'wall', i)"
+          >▬ Wall {{ i }}</div>
+        </template>
       </div>
     </div>
 
@@ -90,6 +99,12 @@ import { useSelectionStore, type SelectionType } from '../stores/selectionStore'
 
 const level = useLevelStore();
 const sel = useSelectionStore();
+
+const expanded = reactive({ safeZone: false, shooter: false, wall: false });
+
+function toggle(key: keyof typeof expanded) {
+  expanded[key] = !expanded[key];
+}
 
 const ctxMenu = reactive({
   visible: false,
@@ -180,14 +195,29 @@ function addWall() {
 .group-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 3px 6px 3px 10px;
+  gap: 4px;
+  padding: 3px 6px 3px 6px;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
 }
+.group-header:hover { color: var(--text); }
+.chevron {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--text-dim);
+  transition: transform 0.15s;
+  display: inline-block;
+  transform: rotate(0deg);
+}
+.chevron.open { transform: rotate(90deg); }
+.group-header span:nth-child(2) { flex: 1; }
 .add-btn {
   flex-shrink: 0;
   width: 18px;
