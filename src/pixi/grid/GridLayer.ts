@@ -38,11 +38,11 @@ export class GridLayer extends Container {
 
     g.setStrokeStyle({ width: 1, color: 0x2a2a3a, alpha: 0.8 });
 
-    for (let x = -offsetX; x <= w + step; x += step) {
+    for (let x = offsetX - step; x <= w + step; x += step) {
       g.moveTo(x, 0);
       g.lineTo(x, h);
     }
-    for (let y = -offsetY; y <= h + step; y += step) {
+    for (let y = offsetY - step; y <= h + step; y += step) {
       g.moveTo(0, y);
       g.lineTo(w, y);
     }
